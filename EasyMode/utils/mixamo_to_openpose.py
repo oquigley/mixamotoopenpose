@@ -71,6 +71,18 @@ def parse_dae_for_visual_scene(dae_file_path,
     animations = root.find('.//collada:library_animations', namespace)
     if visual_scene is None or animations is None:
         raise ValueError("Visual scene or animation data not found in DAE file.")
+    
+    # Detect which Mixamo rig prefix is used (mixamorig_ or mixamorig2_)
+    mixamo_prefix = "mixamorig_"
+    if visual_scene.find('.//collada:node[@id="mixamorig2_Hips"]', namespace) is not None:
+        mixamo_prefix = "mixamorig2_"
+    
+    # Update the mapping dictionary with the detected prefix
+    updated_map = {}
+    for key, value in dae_to_openpose_map.items():
+        new_key = key.replace("mixamorig_", mixamo_prefix)
+        updated_map[new_key] = value
+    dae_to_openpose_map_local = updated_map
 
     # Dictionary to store animation data
     animation_data = {}
@@ -95,7 +107,7 @@ def parse_dae_for_visual_scene(dae_file_path,
     # Recursively parse nodes in the visual scene and apply animations
     def parse_joint(node, parent_transform, time_idx):
         joint_name = node.get('id')
-        openpose_name = dae_to_openpose_map.get(joint_name)
+        openpose_name = dae_to_openpose_map_local.get(joint_name)
 
         # Use animation transform if available, else fall back to the node's local transform
         if joint_name in animation_data:
@@ -120,7 +132,7 @@ def parse_dae_for_visual_scene(dae_file_path,
 
     # Parse the visual scene for each time step
     for time_idx in range(len(next(iter(animation_data.values()))[0])):
-        root_node = visual_scene.find('.//collada:node[@id="mixamorig_Hips"]', namespace)
+        root_node = visual_scene.find(f'.//collada:node[@id="{mixamo_prefix}Hips"]', namespace)
         parse_joint(root_node, np.eye(4), time_idx)
 
     # Add facial feature points based on the head orientation and position
